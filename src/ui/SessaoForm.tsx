@@ -5,6 +5,7 @@ import { useApp, seed } from '../store/AppStore';
 import { isoDia } from '../domain/util';
 import { estadoDe } from '../domain/progress';
 import { Modal } from './primitives';
+import { CamposQuestoes, lerQuestoes, SEM_QUESTOES } from './Questoes';
 import type { PresetSessao } from './UiContext';
 
 // Registro manual ou correção de uma sessão de estudo.
@@ -20,6 +21,8 @@ export function SessaoForm({ aberto, preset, onFechar }: { aberto: boolean; pres
   const [notas, setNotas] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
   const [avancar, setAvancar] = useState(false);
+  const [questoes, setQuestoes] = useState(SEM_QUESTOES);
+  const [erroQ, setErroQ] = useState('');
 
   useEffect(() => {
     if (!aberto) return;
@@ -30,6 +33,8 @@ export function SessaoForm({ aberto, preset, onFechar }: { aberto: boolean; pres
     setPlan(preset?.planejadoMin ?? u.config.duracaoPadraoMin);
     setNotas(preset?.notas ?? '');
     setStatus('');
+    setQuestoes(SEM_QUESTOES);
+    setErroQ('');
     setAvancar(!!preset?.cicloItemId && !editando);
   }, [aberto, preset, u.config.duracaoPadraoMin, editando]);
 
@@ -37,6 +42,8 @@ export function SessaoForm({ aberto, preset, onFechar }: { aberto: boolean; pres
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
+    const q = top && !editando ? lerQuestoes(questoes, data) : null;
+    if (typeof q === 'string') return setErroQ(q);
     const ok = despachar(
       {
         t: 'sessaoSalvar',
@@ -56,7 +63,10 @@ export function SessaoForm({ aberto, preset, onFechar }: { aberto: boolean; pres
       },
       editando ? 'Sessão corrigida. Os indicadores foram recalculados.' : 'Sessão registrada.',
     );
-    if (ok) onFechar();
+    if (ok) {
+      if (q) despachar({ t: 'questoesRegistrar', topicoId: top, data, ...q });
+      onFechar();
+    }
   };
 
   return (
@@ -107,6 +117,7 @@ export function SessaoForm({ aberto, preset, onFechar }: { aberto: boolean; pres
             </select>
           </div>
         )}
+        {top && !editando && <CamposQuestoes valor={questoes} onChange={setQuestoes} prefixo="sf" erro={erroQ} />}
         <div className="campo">
           <label htmlFor="sf-notas">Observações <span className="nota">(opcional)</span></label>
           <textarea id="sf-notas" rows={3} value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="O que estudou, dúvidas, questões erradas…" />

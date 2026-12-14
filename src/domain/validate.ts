@@ -1,6 +1,8 @@
 import type { AppData, Seed } from './types';
 import { STATUS, PRIORIDADES } from './types';
 import { fusoValido } from './util';
+import { errosPlanejamento } from './planejamento';
+import { erroProva, erroQuestoes } from './desempenho';
 
 // Valida um arquivo importado antes de substituir os dados. Devolve a lista de problemas;
 // lista vazia = pode importar.
@@ -49,6 +51,14 @@ export function validarAppData(x: unknown, seed: Seed): string[] {
   if (u.timer && (!discIds.has(u.timer.disciplinaId) || (u.timer.topicoId && !topIds.has(u.timer.topicoId)))) erros.push('Cronômetro com disciplina ou conteúdo desconhecido.');
   if (!u.config || !Array.isArray(u.config.revisaoDias)) erros.push('"user.config" inválido.');
   else if (u.config.fusoHorario !== undefined && (typeof u.config.fusoHorario !== 'string' || !fusoValido(u.config.fusoHorario))) erros.push('Fuso horário inválido em "user.config".');
+  if (u.config && typeof u.config === 'object') erros.push(...errosPlanejamento(u.config));
+  // Backups anteriores não têm questões nem provas: ausentes são aceitos.
+  for (const [nome, lista] of [['questoes', u.questoes], ['provas', u.provas]] as const) {
+    if (lista === undefined) continue;
+    if (!Array.isArray(lista) || new Set(lista.map((x) => x?.id)).size !== lista.length || lista.some((x) => !x || typeof x.id !== 'string')) erros.push(`"user.${nome}" inválido.`);
+  }
+  if (Array.isArray(u.questoes) && u.questoes.some((q) => q && (!topIds.has(q.topicoId) || erroQuestoes(q)))) erros.push('Registro de questões inválido.');
+  if (Array.isArray(u.provas) && u.provas.some((p) => p && erroProva(p))) erros.push('Registro de prova inválido.');
   if (!Array.isArray(u.historico)) erros.push('"user.historico" inválido.');
   else if (new Set(u.historico.map((e) => e?.id)).size !== u.historico.length) erros.push('Histórico com eventos de id repetido.');
   return erros.slice(0, 20);

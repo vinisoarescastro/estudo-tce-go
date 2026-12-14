@@ -64,6 +64,13 @@ export const CONCURSOS: Record<string, Concurso> = {
   },
 };
 
+// Prova discursiva de cada cargo (os que não aparecem aqui não têm).
+export interface Discursiva { tipo: 'redacao' | 'estudo_caso'; nome: string; maximo: number; minimo: number; ref: string }
+export const DISCURSIVAS: Record<string, Discursiva> = {
+  B02: { tipo: 'estudo_caso', nome: 'Estudo de Caso', maximo: 100, minimo: 50, ref: 'Capítulo 11 do edital' },
+  A01: { tipo: 'redacao', nome: 'Redação', maximo: 100, minimo: 50, ref: 'Capítulo 10 do edital' },
+};
+
 export function concursoDe(seed: Pick<Seed, 'cargo'> | null | undefined): Concurso {
   return CONCURSOS[seed?.cargo?.concursoId ?? CONCURSO_PADRAO] ?? CONCURSOS[CONCURSO_PADRAO];
 }

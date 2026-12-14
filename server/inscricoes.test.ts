@@ -1,3 +1,4 @@
+import { isoDia } from '../src/domain/util';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,7 +48,7 @@ describe('migração 6: inscrições e dados por edital', () => {
       INSERT INTO historico VALUES (1, 'ev-inicio', 1, '${agora}', 'importacao', 'Plano criado', NULL, NULL);
     `);
 
-    expect(migrar(db)).toEqual([6, 7]);
+    expect(migrar(db)).toEqual([6, 7, 8, 9]);
 
     expect(db.prepare('SELECT usuario_id, cargo_id, ativa FROM inscricoes').all()).toMatchObject([{ usuario_id: 1, cargo_id: 'B02', ativa: 1 }]);
     expect(db.prepare('SELECT versao_dados FROM usuarios').get()).toMatchObject({ versao_dados: 9 });
@@ -146,7 +147,7 @@ describe('conta inscrita em dois editais (API)', () => {
     expect((await acao(adm, { t: 'status', topicoId: 'i060', status: 'estudado' }, 'IFG308', vI)).status).toBe(200);
     expect((await acao(adm, { t: 'cicloMinutos', itemId: 'ci01', minutos: 45 }, 'IFG308')).status).toBe(200);
     expect((await acao(adm, { t: 'config', valor: { metaDiariaMin: 200 } }, 'IFG308')).status).toBe(200);
-    const sessao = { data: '2026-11-20', disciplinaId: 'ifgqui', topicoId: 'i060', planejadoMin: 90, realizadoMin: 80, notas: 'só do IFG', origem: 'manual', cicloItemId: null };
+    const sessao = { data: isoDia(), disciplinaId: 'ifgqui', topicoId: 'i060', planejadoMin: 90, realizadoMin: 80, notas: 'só do IFG', origem: 'manual', cicloItemId: null };
     expect((await acao(adm, { t: 'sessaoSalvar', sessao }, 'IFG308')).status).toBe(200);
     const aposI = (await req('/api/dados', { cookie: adm, edital: 'IFG308' })).json.dados.user;
     const aposB = (await req('/api/dados', { cookie: adm })).json.dados.user;

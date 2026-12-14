@@ -64,6 +64,7 @@ export function aplicarStatus(atual: TopicoEstado, novo: Status, hoje: string): 
     // Reabrir: o tópico deixa de contar como concluído. As sessões e o histórico continuam.
     delete e.concluidoEm;
     e.dominado = false;
+    if (e.triagem === 'sei') delete e.triagem;
   }
   if (novo === 'estudado' || novo === 'em_andamento') e.ultimoEstudo = hoje;
   return e;

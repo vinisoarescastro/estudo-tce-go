@@ -18,6 +18,7 @@ const ACOES = new Set<Acao['t']>([
   'cicloMover', 'cicloMinutos', 'cicloAtivo', 'cicloAdicionar', 'cicloRemover', 'cicloDistribuicao', 'cicloProximo', 'cicloPular',
   'timerIniciar', 'timerPausar', 'timerRetomar', 'timerDescartar', 'timerFinalizar',
   'sessaoSalvar', 'sessaoExcluir', 'depAdicionar', 'depRemover', 'depTipo', 'depRestaurar', 'config', 'importar', 'reiniciar',
+  'triagem', 'questoesRegistrar', 'questoesExcluir', 'provaSalvar', 'provaExcluir',
 ]);
 
 // Ações que substituem todos os dados: gravadas por inteiro, com cópia de segurança antes.
@@ -37,13 +38,13 @@ export interface EditalConta { cargoId: string; codigo: string; nomeCurto: strin
 export interface EquivalenteTela { cargoId: string; topicoId: string; titulo: string; prioridade: Prioridade; status: Status }
 
 // Campos de progresso que valem para os conteúdos equivalentes. Prioridade e "pular" são de cada edital.
-type Progresso = Pick<TopicoEstado, 'status' | 'dominado' | 'notas' | 'revisoesFeitas' | 'concluidoEm' | 'ultimoEstudo'>;
+type Progresso = Pick<TopicoEstado, 'status' | 'dominado' | 'notas' | 'revisoesFeitas' | 'concluidoEm' | 'ultimoEstudo' | 'triagem'>;
 function progressoDe(e: TopicoEstado | undefined): Progresso {
   const x = e ?? ESTADO_PADRAO;
-  return { status: x.status, dominado: x.dominado, notas: x.notas, revisoesFeitas: x.revisoesFeitas, concluidoEm: x.concluidoEm, ultimoEstudo: x.ultimoEstudo };
+  return { status: x.status, dominado: x.dominado, notas: x.notas, revisoesFeitas: x.revisoesFeitas, concluidoEm: x.concluidoEm, ultimoEstudo: x.ultimoEstudo, triagem: x.triagem };
 }
 const mesmoProgresso = (a: Progresso, b: Progresso) =>
-  a.status === b.status && a.dominado === b.dominado && a.notas === b.notas && a.revisoesFeitas === b.revisoesFeitas && a.concluidoEm === b.concluidoEm && a.ultimoEstudo === b.ultimoEstudo;
+  a.status === b.status && a.dominado === b.dominado && a.notas === b.notas && a.revisoesFeitas === b.revisoesFeitas && a.concluidoEm === b.concluidoEm && a.ultimoEstudo === b.ultimoEstudo && a.triagem === b.triagem;
 // Aplica o progresso sobre o estado do conteúdo no outro edital, mantendo a prioridade e o "pular" de lá.
 function comProgresso(destino: TopicoEstado | undefined, p: Progresso): TopicoEstado {
   const e: TopicoEstado = { ...(destino ?? ESTADO_PADRAO), status: p.status, dominado: p.dominado, notas: p.notas, revisoesFeitas: p.revisoesFeitas };
@@ -51,6 +52,8 @@ function comProgresso(destino: TopicoEstado | undefined, p: Progresso): TopicoEs
   else delete e.concluidoEm;
   if (p.ultimoEstudo) e.ultimoEstudo = p.ultimoEstudo;
   else delete e.ultimoEstudo;
+  if (p.triagem) e.triagem = p.triagem;
+  else delete e.triagem;
   return e;
 }
 const RANK_STATUS: Record<Status, number> = { nao_iniciado: 0, em_andamento: 1, estudado: 2, em_revisao: 3 };
@@ -311,6 +314,8 @@ function idsExistentes(d: AppData): Set<string> {
   for (const x of u.historico) s.add(x.id);
   for (const x of u.dependencias) s.add(x.id);
   for (const x of u.ciclo.itens) s.add(x.id);
+  for (const x of u.questoes) s.add(x.id);
+  for (const x of u.provas) s.add(x.id);
   if (u.timer) s.add(u.timer.id);
   return s;
 }

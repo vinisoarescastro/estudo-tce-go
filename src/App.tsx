@@ -15,7 +15,9 @@ import { Historico } from './pages/Historico';
 import { Ciclo } from './pages/Ciclo';
 import { Conteudos } from './pages/Conteudos';
 import { Revisoes } from './pages/Revisoes';
-import { revisoesDevidas } from './domain/revisions';
+import { Triagem } from './pages/Triagem';
+import { Provas } from './pages/Provas';
+import { revisoesDoDia } from './domain/revisions';
 import { isoDia } from './domain/util';
 import { EditalOficial } from './pages/EditalOficial';
 import { Referencias } from './pages/Referencias';
@@ -38,10 +40,12 @@ const GRUPOS: GrupoMenu[] = [
     { id: 'conteudos', rotulo: 'Conteúdos', icone: 'conteudos' },
     { id: 'revisoes', rotulo: 'Revisões', icone: 'revisao' },
     { id: 'ciclo', rotulo: 'Ciclo de estudos', icone: 'ciclo' },
+    { id: 'triagem', rotulo: 'Triagem', icone: 'filtro' },
   ] },
   { id: 'acompanhamento', rotulo: 'Acompanhamento', itens: [
     { id: 'dashboard', rotulo: 'Dashboard', icone: 'grafico' },
     { id: 'historico', rotulo: 'Histórico', icone: 'historico' },
+    { id: 'provas', rotulo: 'Simulados e provas', icone: 'alvo' },
   ] },
   { id: 'edital', rotulo: 'Edital e fontes', itens: [
     { id: 'edital', rotulo: 'Edital oficial', icone: 'edital' },
@@ -181,6 +185,8 @@ function Shell() {
     case 'conteudos': pagina = <Conteudos key={loc.params.toString()} params={loc.params} />; break;
     case 'revisoes': pagina = <Revisoes />; break;
     case 'ciclo': pagina = <Ciclo />; break;
+    case 'triagem': pagina = <Triagem />; break;
+    case 'provas': pagina = <Provas />; break;
     case 'dashboard': pagina = <Dashboard />; break;
     case 'historico': pagina = <Historico />; break;
     case 'edital': pagina = <EditalOficial />; break;
@@ -212,7 +218,7 @@ function Shell() {
 
   const ativoNoMenu = (id: string) => loc.rota === id || (id === 'config/usuarios' && loc.rota === ROTA_ACOMPANHAR);
   // Revisões vencidas: contador no item do menu.
-  const nVencidas = revisoesDevidas(seed.topicos, dados.user, isoDia()).length;
+  const nVencidas = revisoesDoDia(seed.topicos, dados.user, isoDia()).lista.length;
   const item = (i: ItemMenu) => (
     <li key={i.id}>
       <a href={`#/${i.id}`} className={`nav-item ${ativoNoMenu(i.id) ? 'ativo' : ''}`} aria-current={loc.rota === i.id ? 'page' : undefined} title={recolhido ? i.rotulo : undefined}>

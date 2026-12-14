@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp, seed } from '../../store/AppStore';
 import { diffDias, fmtDia, fmtMin, FUSO_PADRAO, isoDia } from '../../domain/util';
 import { concursoDe } from '../../domain/concursos';
+import { retaFinalDe } from '../../domain/planejamento';
 import { Cabecalho, Icone, Painel } from '../../ui/primitives';
 
 const FUSOS: [string, string][] = [
@@ -26,15 +27,18 @@ const FUSOS: [string, string][] = [
 export function ConfigMetas() {
   const { dados, despachar } = useApp();
   const cfg = dados.user.config;
-  const inicial = () => ({ diaria: cfg.metaDiariaMin, semanal: cfg.metaSemanalMin, duracao: cfg.duracaoPadraoMin, revisao: cfg.revisaoDias.join(', '), prova: cfg.dataProva, fuso: cfg.fusoHorario ?? FUSO_PADRAO });
+  const inicial = () => ({ diaria: cfg.metaDiariaMin, semanal: cfg.metaSemanalMin, duracao: cfg.duracaoPadraoMin, revisao: cfg.revisaoDias.join(', '), prova: cfg.dataProva, fuso: cfg.fusoHorario ?? FUSO_PADRAO,
+    retaFinal: retaFinalDe(cfg), foco: !!cfg.focoEssencial, limite: cfg.limiteRevisoes ?? 0, folgasSemana: cfg.folgasSemana ?? [], folgas: cfg.folgas ?? [] });
   const [form, setForm] = useState(inicial);
   useEffect(() => setForm(inicial()), [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [novaFolga, setNovaFolga] = useState('');
   const alterado = JSON.stringify(form) !== JSON.stringify(inicial());
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
     const revisaoDias = form.revisao.split(/[,;\s]+/).filter(Boolean).map(Number);
-    despachar({ t: 'config', valor: { metaDiariaMin: Number(form.diaria), metaSemanalMin: Number(form.semanal), duracaoPadraoMin: Number(form.duracao), revisaoDias, dataProva: form.prova, fusoHorario: form.fuso } }, 'Configurações salvas.');
+    despachar({ t: 'config', valor: { metaDiariaMin: Number(form.diaria), metaSemanalMin: Number(form.semanal), duracaoPadraoMin: Number(form.duracao), revisaoDias, dataProva: form.prova, fusoHorario: form.fuso,
+      retaFinalDias: Number(form.retaFinal), focoEssencial: form.foco, limiteRevisoes: Number(form.limite), folgasSemana: form.folgasSemana, folgas: form.folgas } }, 'Configurações salvas.');
   };
   const faltam = form.prova ? diffDias(isoDia(), form.prova) : null;
   const fusos = FUSOS.some(([v]) => v === form.fuso) ? FUSOS : [[form.fuso, form.fuso] as [string, string], ...FUSOS];
@@ -97,6 +101,63 @@ export function ConfigMetas() {
                   <input id="cf-r" value={form.revisao} onChange={(e) => setForm({ ...form, revisao: e.target.value })} aria-describedby="cf-r-d" />
                   <span className="campo-ajuda" id="cf-r-d">Separados por vírgula. Depois do último, repete o maior.</span>
                 </div>
+              </div>
+            </div>
+
+            <div className="config-secao">
+              <div className="config-desc">
+                <h2>Reta final</h2>
+                <p>Para quando o tempo é curto: priorize o essencial, guarde dias para revisar e evite acumular revisões.</p>
+              </div>
+              <div className="config-campos">
+                <label className="check">
+                  <input type="checkbox" checked={form.foco} onChange={(e) => setForm({ ...form, foco: e.target.checked })} /> Focar no essencial: a meta do dia e a ordem de estudo priorizam os conteúdos Urgentes e Altos
+                </label>
+                <div className="form-grade">
+                  <div className="campo">
+                    <label htmlFor="cf-rf">Dias finais só para revisar</label>
+                    <input id="cf-rf" type="number" min={0} max={60} value={form.retaFinal} onChange={(e) => setForm({ ...form, retaFinal: Number(e.target.value) })} />
+                  </div>
+                  <div className="campo">
+                    <label htmlFor="cf-lr">Máximo de revisões por dia</label>
+                    <input id="cf-lr" type="number" min={0} max={200} value={form.limite} onChange={(e) => setForm({ ...form, limite: Number(e.target.value) })} aria-describedby="cf-lr-d" />
+                    <span className="campo-ajuda" id="cf-lr-d">{form.limite ? 'As de maior prioridade vêm primeiro.' : '0 = sem limite.'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="config-secao">
+              <div className="config-desc">
+                <h2>Folgas</h2>
+                <p>Dias sem estudo ficam fora da conta da meta diária de conteúdos.</p>
+              </div>
+              <div className="config-campos">
+                <fieldset className="folgas-semana">
+                  <legend>Toda semana</legend>
+                  {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((nome, d) => (
+                    <label key={nome} className="check">
+                      <input type="checkbox" checked={form.folgasSemana.includes(d)} onChange={(e) => setForm({ ...form, folgasSemana: e.target.checked ? [...form.folgasSemana, d].sort() : form.folgasSemana.filter((x) => x !== d) })} /> {nome}
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="form-linha">
+                  <div className="campo">
+                    <label htmlFor="cf-fg">Data específica</label>
+                    <input id="cf-fg" type="date" min={isoDia()} value={novaFolga} onChange={(e) => setNovaFolga(e.target.value)} />
+                  </div>
+                  <button type="button" className="btn" disabled={!novaFolga || form.folgas.includes(novaFolga)} onClick={() => { setForm({ ...form, folgas: [...form.folgas, novaFolga].sort() }); setNovaFolga(''); }}>Adicionar folga</button>
+                </div>
+                {form.folgas.length > 0 && (
+                  <ul className="folgas-lista">
+                    {form.folgas.map((d) => (
+                      <li key={d} className="chip">
+                        {fmtDia(d, { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                        <button type="button" className="btn-icone pq" aria-label={`Remover folga de ${fmtDia(d)}`} onClick={() => setForm({ ...form, folgas: form.folgas.filter((x) => x !== d) })}><Icone nome="x" tam={12} /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
 

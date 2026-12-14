@@ -77,7 +77,9 @@ A importação valida o arquivo antes, e o servidor guarda uma cópia do banco a
 | Menu | Página | Para que serve |
 |---|---|---|
 | **Início** | Visão geral do dia | Só os 4 indicadores essenciais (conclusão do edital, dias para a prova, horas hoje, horas na semana), **Seu próximo estudo** com os botões **Estudar agora**, **Registrar sessão** e **Marcar como estudado**, e **Na sequência do ciclo**, com “Mostrar mais” e “Mostrar menos”. |
-| **Estudos** | Conteúdos | Núcleo → Disciplina → Conteúdo, com busca e filtros (situação, prioridade, pré-requisito pendente, dominados, sem sessão, com observações, revisão vencida). A situação muda direto na lista. Clicar num conteúdo abre a **ficha**: trecho do edital, situação, “domino”, revisão, prioridade, pré-requisitos, sessões e observações. |
+| **Estudos** | Triagem | Marca rápida do que ainda não foi concluído: **Já sei** (conta como concluído, sem entrar no ritmo nem nas revisões), **Preciso ver** ou **Nunca vi**. |
+| | Simulados e provas (em Acompanhamento) | Registro de simulados e de treinos da discursiva do cargo (B02: Estudo de Caso; A01: Redação; IFG308 não tem). |
+| | Conteúdos | Núcleo → Disciplina → Conteúdo, com busca e filtros (situação, prioridade, pré-requisito pendente, dominados, sem sessão, com observações, revisão vencida). A situação muda direto na lista. Clicar num conteúdo abre a **ficha**: trecho do edital, situação, “domino”, revisão, prioridade, pré-requisitos, sessões e observações. |
 | | Ciclo de estudos | A sessão **Agora** e a **sequência**: em seguida, já passou nesta volta, desativada e dependente de pré-requisito. Reordene arrastando pela alça ou pelas setas, ajuste os minutos, ative, desative, remova ou adicione. O painel **Tempo e distribuição sugerida** abre sob demanda. |
 | **Acompanhamento** | Dashboard geral | Recomendações e revisões vencidas, evolução da conclusão, situação dos conteúdos, horas por dia, semana ou mês, metas cumpridas, Gerais x Específicos, distribuição do tempo e planejado x realizado, conteúdos com mais tempo, progresso por núcleo e por disciplina, e as últimas sessões. Filtros de período, núcleo e disciplina. |
 | | Histórico de estudos | Todas as sessões, com filtros, totais, correção e exclusão. A aba **Alterações** mostra o registro automático de mudanças, com busca. |
@@ -184,6 +186,12 @@ Cada recomendação mostra os motivos.
 - Dias na meta = dias do período (até hoje) cujo total estudado atingiu a meta diária.
 - Semanas na meta = semanas completas (segunda a domingo) do período que atingiram a meta semanal. A semana atual aparece à parte, como “em andamento”.
 - As metas contam todas as sessões, mesmo com filtro de disciplina ou núcleo.
+
+**Essencial e reta final** (`essencial.ts`, `planejamento.ts`)
+- **Essencial** = conteúdos de prioridade Urgente ou Alta, contando as prioridades ajustadas. O Início mostra o percentual dele junto do edital completo.
+- Em **Metas e planejamento → Reta final**: foco no essencial (meta do dia e ordem dentro da disciplina), dias finais só para revisar (padrão 3), máximo de revisões por dia (maior prioridade primeiro) e folgas semanais ou em datas, que saem da conta da meta. Tudo desligado por padrão.
+
+**Questões** (`desempenho.ts`): registradas na ficha do conteúdo ou ao salvar uma sessão. O Dashboard (aba Disciplinas) mostra o acerto por disciplina e os conteúdos abaixo de 70% com pelo menos 5 questões.
 
 **Revisões** (`revisions.ts`)
 - Próxima revisão = último estudo + intervalo da vez. O padrão é 1, 7 e 30 dias; depois do último intervalo, repete o maior.

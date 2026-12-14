@@ -1,5 +1,6 @@
-import type { AppData, Config, Evento, Prioridade, Sessao, Timer, TopicoEstado, UserData } from '../src/domain/types';
+import type { AppData, Config, Evento, Prioridade, Prova, Sessao, Timer, TopicoEstado, UserData } from '../src/domain/types';
 import { FUSO_PADRAO } from '../src/domain/util';
+import { normalizarConfig } from '../src/domain/planejamento';
 import type { BD } from './sqlite';
 import { prep } from './db';
 
@@ -27,14 +28,19 @@ export function carregarDados(db: BD, usuarioId: number, cargoId: string): AppDa
   const prioridadeDisciplina: Record<string, Prioridade | undefined> = {};
   for (const r of todas('SELECT * FROM prioridades_disciplina WHERE usuario_id = ? AND cargo_id = ? ORDER BY disciplina_id')) prioridadeDisciplina[r.disciplina_id as string] = r.prioridade as Prioridade;
 
-  const config: Config = {
+  const config: Config = normalizarConfig({
     metaDiariaMin: cfg.meta_diaria_min as number,
     metaSemanalMin: cfg.meta_semanal_min as number,
     duracaoPadraoMin: cfg.duracao_padrao_min as number,
     revisaoDias: JSON.parse(cfg.revisao_dias as string),
     dataProva: cfg.data_prova as string,
     fusoHorario: cfg.fuso_horario as string,
-  };
+    retaFinalDias: (cfg.reta_final_dias as number | null) ?? undefined,
+    focoEssencial: cfg.foco_essencial === 1,
+    limiteRevisoes: cfg.limite_revisoes as number,
+    folgasSemana: JSON.parse(cfg.folgas_semana as string),
+    folgas: JSON.parse(cfg.folgas as string),
+  });
 
   const user: UserData = {
     topicos,
@@ -59,6 +65,12 @@ export function carregarDados(db: BD, usuarioId: number, cargoId: string): AppDa
     sessoes: todas('SELECT * FROM sessoes_estudo WHERE usuario_id = ? AND cargo_id = ? ORDER BY seq').map(sessaoDeLinha),
     timer: cron ? timerDeLinha(cron) : null,
     config,
+    questoes: todas('SELECT * FROM questoes WHERE usuario_id = ? AND cargo_id = ? ORDER BY seq').map((r) => ({
+      id: r.id as string, data: r.data as string, topicoId: r.topico_id as string, feitas: r.feitas as number, certas: r.certas as number,
+    })),
+    provas: todas('SELECT * FROM provas WHERE usuario_id = ? AND cargo_id = ? ORDER BY seq').map((r) => ({
+      id: r.id as string, data: r.data as string, tipo: r.tipo as Prova['tipo'], nota: r.nota as number, maximo: r.maximo as number, notas: r.notas as string,
+    })),
     historico: todas('SELECT * FROM historico WHERE usuario_id = ? AND cargo_id = ? ORDER BY seq DESC').map(eventoDeLinha),
   };
   return { schemaVersion: 1, seedVersion: cfg.seed_versao as number, user };
@@ -69,6 +81,7 @@ function estadoDeLinha(r: Linha): TopicoEstado {
   if (r.prioridade) e.prioridade = r.prioridade as Prioridade;
   if (r.concluido_em) e.concluidoEm = r.concluido_em as string;
   if (r.ultimo_estudo) e.ultimoEstudo = r.ultimo_estudo as string;
+  if (r.triagem) e.triagem = r.triagem as TopicoEstado['triagem'];
   if (r.pulado_item_id) e.pulado = { itemId: r.pulado_item_id as string, volta: r.pulado_volta as number };
   return e;
 }
@@ -109,7 +122,7 @@ function eventoDeLinha(r: Linha): Evento {
   return e;
 }
 
-const TABELAS_USUARIO = ['historico', 'cronometros', 'sessoes_estudo', 'dependencias', 'prioridades_disciplina', 'estados_topico', 'ciclo_itens', 'ciclos', 'configuracoes'];
+const TABELAS_USUARIO = ['questoes', 'provas', 'historico', 'cronometros', 'sessoes_estudo', 'dependencias', 'prioridades_disciplina', 'estados_topico', 'ciclo_itens', 'ciclos', 'configuracoes'];
 
 // Grava o novo estado do documento do edital `cargoId`. Com `antes`, grava só a diferença; sem ele
 // (primeira gravação, importação ou reinício), substitui os dados de estudo desse edital, sem tocar
@@ -123,11 +136,13 @@ export function gravarDados(db: BD, usuarioId: number, cargoId: string, antes: A
   // Configurações e ciclo (uma linha por usuário)
   if (!a || json(a.config) !== json(u.config) || antes!.seedVersion !== depois.seedVersion) {
     const c = u.config;
-    prep(db, `INSERT INTO configuracoes (usuario_id, cargo_id, meta_diaria_min, meta_semanal_min, duracao_padrao_min, revisao_dias, data_prova, fuso_horario, schema_dados, seed_versao)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    prep(db, `INSERT INTO configuracoes (usuario_id, cargo_id, meta_diaria_min, meta_semanal_min, duracao_padrao_min, revisao_dias, data_prova, fuso_horario, schema_dados, seed_versao, reta_final_dias, foco_essencial, limite_revisoes, folgas_semana, folgas)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(usuario_id, cargo_id) DO UPDATE SET meta_diaria_min = excluded.meta_diaria_min, meta_semanal_min = excluded.meta_semanal_min, duracao_padrao_min = excluded.duracao_padrao_min,
-        revisao_dias = excluded.revisao_dias, data_prova = excluded.data_prova, fuso_horario = excluded.fuso_horario, schema_dados = excluded.schema_dados, seed_versao = excluded.seed_versao`)
-      .run(usuarioId, cargoId, c.metaDiariaMin, c.metaSemanalMin, c.duracaoPadraoMin, json(c.revisaoDias), c.dataProva ?? '', c.fusoHorario ?? FUSO_PADRAO, depois.schemaVersion, depois.seedVersion);
+        revisao_dias = excluded.revisao_dias, data_prova = excluded.data_prova, fuso_horario = excluded.fuso_horario, schema_dados = excluded.schema_dados, seed_versao = excluded.seed_versao,
+        reta_final_dias = excluded.reta_final_dias, foco_essencial = excluded.foco_essencial, limite_revisoes = excluded.limite_revisoes, folgas_semana = excluded.folgas_semana, folgas = excluded.folgas`)
+      .run(usuarioId, cargoId, c.metaDiariaMin, c.metaSemanalMin, c.duracaoPadraoMin, json(c.revisaoDias), c.dataProva ?? '', c.fusoHorario ?? FUSO_PADRAO, depois.schemaVersion, depois.seedVersion,
+        c.retaFinalDias ?? null, c.focoEssencial ? 1 : 0, c.limiteRevisoes ?? 0, json(c.folgasSemana ?? []), json(c.folgas ?? []));
   }
   if (!a || a.ciclo.proximoItemId !== u.ciclo.proximoItemId || a.ciclo.numero !== u.ciclo.numero) {
     prep(db, `INSERT INTO ciclos (usuario_id, cargo_id, proximo_item_id, numero) VALUES (?, ?, ?, ?)
@@ -166,11 +181,11 @@ export function gravarDados(db: BD, usuarioId: number, cargoId: string, antes: A
   sincronizar(
     new Map(Object.entries(a?.topicos ?? {})),
     new Map(Object.entries(u.topicos)),
-    (id, e) => prep(db, `INSERT INTO estados_topico (usuario_id, cargo_id, topico_id, status, dominado, prioridade, notas, concluido_em, ultimo_estudo, revisoes_feitas, pulado_item_id, pulado_volta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (id, e) => prep(db, `INSERT INTO estados_topico (usuario_id, cargo_id, topico_id, status, dominado, prioridade, notas, concluido_em, ultimo_estudo, revisoes_feitas, pulado_item_id, pulado_volta, triagem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(usuario_id, topico_id) DO UPDATE SET cargo_id = excluded.cargo_id, status = excluded.status, dominado = excluded.dominado, prioridade = excluded.prioridade, notas = excluded.notas,
         concluido_em = excluded.concluido_em, ultimo_estudo = excluded.ultimo_estudo, revisoes_feitas = excluded.revisoes_feitas,
-        pulado_item_id = excluded.pulado_item_id, pulado_volta = excluded.pulado_volta`)
-      .run(usuarioId, cargoId, id, e.status, e.dominado ? 1 : 0, e.prioridade ?? null, e.notas ?? '', e.concluidoEm ?? null, e.ultimoEstudo ?? null, e.revisoesFeitas ?? 0, e.pulado?.itemId ?? null, e.pulado?.volta ?? null),
+        pulado_item_id = excluded.pulado_item_id, pulado_volta = excluded.pulado_volta, triagem = excluded.triagem`)
+      .run(usuarioId, cargoId, id, e.status, e.dominado ? 1 : 0, e.prioridade ?? null, e.notas ?? '', e.concluidoEm ?? null, e.ultimoEstudo ?? null, e.revisoesFeitas ?? 0, e.pulado?.itemId ?? null, e.pulado?.volta ?? null, e.triagem ?? null),
     (id) => prep(db, 'DELETE FROM estados_topico WHERE usuario_id = ? AND cargo_id = ? AND topico_id = ?').run(usuarioId, cargoId, id),
   );
 
@@ -198,6 +213,26 @@ export function gravarDados(db: BD, usuarioId: number, cargoId: string, antes: A
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...params, usuarioId, cargoId, id, seqS++);
     },
     (id) => prep(db, 'DELETE FROM sessoes_estudo WHERE usuario_id = ? AND cargo_id = ? AND id = ?').run(usuarioId, cargoId, id),
+  );
+
+  // Questões e provas
+  let seqQ = proximoSeq(db, 'questoes', usuarioId);
+  sincronizar(
+    mapa(a?.questoes ?? [], (q) => [q.id, q]),
+    mapa(u.questoes, (q) => [q.id, q]),
+    (id, q) => prep(db, `INSERT INTO questoes (usuario_id, cargo_id, id, seq, data, topico_id, feitas, certas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(usuario_id, cargo_id, id) DO UPDATE SET data = excluded.data, topico_id = excluded.topico_id, feitas = excluded.feitas, certas = excluded.certas`)
+      .run(usuarioId, cargoId, id, seqQ++, q.data, q.topicoId, q.feitas, q.certas),
+    (id) => prep(db, 'DELETE FROM questoes WHERE usuario_id = ? AND cargo_id = ? AND id = ?').run(usuarioId, cargoId, id),
+  );
+  let seqP = proximoSeq(db, 'provas', usuarioId);
+  sincronizar(
+    mapa(a?.provas ?? [], (p) => [p.id, p]),
+    mapa(u.provas, (p) => [p.id, p]),
+    (id, p) => prep(db, `INSERT INTO provas (usuario_id, cargo_id, id, seq, data, tipo, nota, maximo, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(usuario_id, cargo_id, id) DO UPDATE SET data = excluded.data, tipo = excluded.tipo, nota = excluded.nota, maximo = excluded.maximo, notas = excluded.notas`)
+      .run(usuarioId, cargoId, id, seqP++, p.data, p.tipo, p.nota, p.maximo, p.notas),
+    (id) => prep(db, 'DELETE FROM provas WHERE usuario_id = ? AND cargo_id = ? AND id = ?').run(usuarioId, cargoId, id),
   );
 
   // Histórico: a lista vem do mais novo para o mais antigo; os novos recebem seq a partir do mais antigo.
@@ -231,7 +266,7 @@ function sincronizar<V>(antes: Map<string, V>, depois: Map<string, V>, gravar: (
   }
 }
 
-function proximoSeq(db: BD, tabela: 'sessoes_estudo' | 'historico', usuarioId: number): number {
+function proximoSeq(db: BD, tabela: 'sessoes_estudo' | 'historico' | 'questoes' | 'provas', usuarioId: number): number {
   const r = prep(db, `SELECT COALESCE(MAX(seq), 0) AS m FROM ${tabela} WHERE usuario_id = ?`).get(usuarioId) as { m: number };
   return r.m + 1;
 }

@@ -475,6 +475,18 @@ main { min-width: 0; padding-bottom: 96px; outline: none; }
 .kpi-v { font-size: 28px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .kpi-v small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--txt-3); margin-left: 3px; }
 .kpi-s { font-size: 12.5px; color: var(--txt-3); }
+.triagem-cab { grid-template-columns: auto 1fr auto; }
+.triagem-lote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; }
+.triagem-lista { list-style: none; margin: 0; padding: 0 16px 8px; }
+.triagem-lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 0; border-top: 1px solid var(--linha); }
+.triagem-titulo { flex: 1 1 260px; min-width: 0; text-align: left; }
+.triagem-op { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.kpi-completo { margin-top: 6px; font-size: 13.5px; color: var(--txt-2); }
+.kpi-completo b { color: var(--txt); font-weight: 650; }
+.folgas-semana { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0 0 12px; }
+.folgas-semana legend { font-size: 12.5px; color: var(--txt-3); margin-bottom: 6px; padding: 0; }
+.folgas-lista { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0 0; }
+.folgas-lista li { display: inline-flex; align-items: center; gap: 4px; }
 .kpi .barra { margin-top: 10px; }
 .kpi-vazio { color: var(--txt-3); }
 
@@ -488,12 +500,14 @@ main { min-width: 0; padding-bottom: 96px; outline: none; }
 .ritmo-previsao { margin: 0; font-size: 13px; color: var(--txt-3); }
 .ritmo-ok { color: var(--ok); }
 .ritmo-atras { color: var(--alerta); font-weight: 550; }
-.ritmo-hoje { display: grid; gap: 6px; justify-items: end; font-size: 13px; color: var(--txt-3); font-variant-numeric: tabular-nums; }
+.ritmo-lado { display: grid; gap: 10px; justify-items: end; }
+.ritmo-hoje { justify-self: stretch; display: grid; gap: 6px; justify-items: end; font-size: 13px; color: var(--txt-3); font-variant-numeric: tabular-nums; }
 .ritmo-hoje b { font-size: 22px; font-weight: 650; color: var(--txt); }
 .ritmo-hoje .barra { width: 100%; margin: 0; }
 @media (max-width: 700px) {
   .ritmo { grid-template-columns: auto minmax(0, 1fr); padding: 14px 16px; }
-  .ritmo-hoje { grid-column: 1 / -1; justify-items: stretch; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .ritmo-lado { grid-column: 1 / -1; justify-items: start; }
+  .ritmo-hoje { justify-items: stretch; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 }
 
 /* Próximo estudo (2/3) e revisões de hoje (1/3), lado a lado */
@@ -775,6 +789,7 @@ main { min-width: 0; padding-bottom: 96px; outline: none; }
    ========================================================================== */
 .barra-ferramentas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .barra-ferramentas select, .barra-ferramentas input { flex: 0 1 190px; min-width: 0; }
+.barra-ferramentas .check input { flex: none; }
 .empilhada { display: flex; gap: 3px; height: 10px; margin-bottom: 18px; border-radius: 999px; overflow: hidden; }
 .empilhada i { display: block; min-width: 3px; }
 .empilhada .st-estudado, .ponto-st.st-estudado { background: var(--st-est); }

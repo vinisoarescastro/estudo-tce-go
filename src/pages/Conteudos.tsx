@@ -5,6 +5,7 @@ import { useApp, seed } from '../store/AppStore';
 import { concursoDe, rotuloEdital } from '../domain/concursos';
 import { contar, estadoDe } from '../domain/progress';
 import { prioridadeTopico } from '../domain/cycle';
+import { ehEssencial } from '../domain/essencial';
 import { pendentes, prereqsDe } from '../domain/deps';
 import { porTopico } from '../domain/stats';
 import { fmtMin, fmtPct, isoDia } from '../domain/util';
@@ -24,7 +25,7 @@ export function Conteudos({ params }: { params: URLSearchParams }) {
   const [nucleo, setNucleo] = useState('');
   const [disc, setDisc] = useState(params.get('d') ?? '');
   const [status, setStatus] = useState<Status | ''>('');
-  const [prio, setPrio] = useState<Prioridade | ''>('');
+  const [prio, setPrio] = useState<Prioridade | 'essencial' | ''>(params.get('p') === 'essencial' ? 'essencial' : '');
   const [extra, setExtra] = useState<Extra>((params.get('extra') as Extra) ?? '');
   const [maisFiltros, setMaisFiltros] = useState(!!params.get('extra'));
   const [abertas, setAbertas] = useState<Set<string>>(() => new Set(params.get('d') ? [params.get('d')!] : []));
@@ -41,7 +42,7 @@ export function Conteudos({ params }: { params: URLSearchParams }) {
   const passa = (t: Topico) => {
     const e = estadoDe(u, t.id);
     if (status && e.status !== status) return false;
-    if (prio && prioridadeTopico(t, u) !== prio) return false;
+    if (prio === 'essencial' ? !ehEssencial(t, u) : prio && prioridadeTopico(t, u) !== prio) return false;
     if (extra === 'bloqueados' && !pendentes(u.dependencias, u, t.id, 'obrigatorio').length) return false;
     if (extra === 'dominados' && !e.dominado) return false;
     if (extra === 'semsessao' && nSessoes[t.id]) return false;
@@ -113,8 +114,9 @@ export function Conteudos({ params }: { params: URLSearchParams }) {
         </div>
         {(maisFiltros || nExtras > 0) && (
           <div className="filtros-extra" id="filtros-extra">
-            <select aria-label="Prioridade" value={prio} onChange={(e) => setPrio(e.target.value as Prioridade | '')}>
+            <select aria-label="Prioridade" value={prio} onChange={(e) => setPrio(e.target.value as typeof prio)}>
               <option value="">Qualquer prioridade</option>
+              <option value="essencial">Urgentes e Altos</option>
               {PRIORIDADES.map((p) => <option key={p} value={p}>Prioridade {p}</option>)}
             </select>
             <select aria-label="Outros filtros" value={extra} onChange={(e) => setExtra(e.target.value as Extra)}>
@@ -201,6 +203,7 @@ function LinhaTopico({ t, min, n, onAbrir, onStatus }: { t: Topico; min: number;
           <span className="topico-meta">
             <PrioridadeTag p={p} propria={!!e.prioridade} />
             {e.dominado && <span className="chip chip-ok">Dominado</span>}
+            {e.triagem && <span className="chip">{e.triagem === 'sei' ? 'já sabia' : e.triagem === 'ver' ? 'preciso ver' : 'nunca vi'}</span>}
             {bloq.length > 0 && <span className="chip chip-erro" title="Há pré-requisito obrigatório ainda não estudado"><Icone nome="alerta" tam={12} /> {bloq.length} pré-requisito(s) pendente(s)</span>}
             {!bloq.length && nPre > 0 && <span title="Pré-requisitos concluídos"><Icone nome="check" tam={12} /> {nPre} pré-requisito(s)</span>}
             {n > 0 && <span><Icone nome="sessoes" tam={12} /> {fmtMin(min)}</span>}

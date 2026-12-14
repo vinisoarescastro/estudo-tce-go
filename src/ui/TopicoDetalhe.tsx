@@ -9,6 +9,7 @@ import { fmtDia, fmtMin, isoDia } from '../domain/util';
 import { Icone, Info, LinkEdital, Modal, NucleoTag, PrioridadeSeletor, PrioridadeTag, StatusPill, StatusSeletor } from './primitives';
 import { useUi } from './UiContext';
 import { concursoDe, rotuloEdital } from '../domain/concursos';
+import { SecaoQuestoes } from './Questoes';
 
 // Ficha do conteúdo, aberta como painel lateral: referência, situação, prioridade,
 // pré-requisitos, sessões e observações.
@@ -178,6 +179,8 @@ export function TopicoDetalhe({ id, onFechar }: { id: string | null; onFechar: (
             </p>
           )}
         </section>
+
+        <SecaoQuestoes key={t.id} topico={t} />
 
         <section className="ficha-secao">
           <h3>Sessões {total > 0 && <span className="contador">{fmtMin(total)}</span>}</h3>

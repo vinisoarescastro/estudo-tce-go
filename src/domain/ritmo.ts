@@ -1,13 +1,15 @@
 import type { Topico, UserData } from './types';
 import { estadoDe, isConcluido } from './progress';
 import { diffDias, somarDias } from './util';
+import { ehEssencial, essenciais } from './essencial';
+import { ehFolga, retaFinalDe, RETA_FINAL_DIAS } from './planejamento';
+
+export { RETA_FINAL_DIAS };
 
 // Ritmo para terminar o edital: quantos conteúdos por dia faltam para concluir tudo até a data-alvo
 // (alguns dias antes da prova, para a reta final de revisão) e quantos a pessoa tem concluído.
 // Usado na página inicial e no acompanhamento do administrador, para os dois verem os mesmos números.
 
-/** Dias antes da prova em que o conteúdo deve estar terminado (reta final de revisão). */
-export const RETA_FINAL_DIAS = 3;
 /** Janela do ritmo atual: as últimas 4 semanas, ou menos para quem começou há pouco (mínimo de 7 dias). */
 const JANELA_MAX = 28;
 const JANELA_MIN = 7;
@@ -21,8 +23,14 @@ export interface Ritmo {
   dataProva: string | null;
   /** Data em que o conteúdo deve estar terminado: a prova menos a reta final. */
   dataAlvo: string | null;
-  /** Dias disponíveis até a data-alvo, contando hoje (0 se já passou). */
+  /** Dias de estudo até a data-alvo, contando hoje e descontando as folgas (0 se já passou). */
   diasDisponiveis: number | null;
+  /** Dias do calendário até a data-alvo, contando hoje. */
+  diasCorridos: number | null;
+  /** Hoje é dia de folga: não há meta. */
+  folgaHoje: boolean;
+  /** As contas são sobre os conteúdos essenciais (Urgentes e Altos), e não sobre o edital inteiro. */
+  essencial: boolean;
   /** Conteúdos por dia necessários, calculados com o que faltava no começo do dia (não muda durante o dia). */
   necessarioDia: number | null;
   /** Meta de hoje: o necessário por dia arredondado para cima. */
@@ -42,11 +50,18 @@ export interface Ritmo {
   situacao: 'concluido' | 'ok' | 'atras' | 'sem-ritmo' | 'sem-prova' | 'prazo-encerrado';
 }
 
-export function calcularRitmo(topicos: Topico[], user: UserData, hoje: string): Ritmo {
+export function calcularRitmo(todos: Topico[], user: UserData, hoje: string): Ritmo {
+  // Com foco no essencial, a conta é sobre os Urgentes e Altos; depois de concluídos, volta ao edital todo.
+  const essencial = !!user.config.focoEssencial && essenciais(todos, user).some((t) => {
+    const e = estadoDe(user, t.id);
+    return !isConcluido(e.status) || (e.concluidoEm === hoje && e.triagem !== 'sei');
+  });
+  const topicos = essencial ? todos.filter((t) => ehEssencial(t, user)) : todos;
   const conclusoes: string[] = [];
   for (const t of topicos) {
     const e = estadoDe(user, t.id);
-    if (isConcluido(e.status) && e.concluidoEm) conclusoes.push(e.concluidoEm);
+    // O que a pessoa já sabia (triagem) reduz o que falta, mas não é ritmo de estudo.
+    if (isConcluido(e.status) && e.concluidoEm && e.triagem !== 'sei') conclusoes.push(e.concluidoEm);
   }
   const total = topicos.length;
   const concluidos = topicos.filter((t) => isConcluido(estadoDe(user, t.id).status)).length;
@@ -63,11 +78,14 @@ export function calcularRitmo(topicos: Topico[], user: UserData, hoje: string): 
   const atualDia = naJanela / janelaDias;
 
   const prova = user.config.dataProva || null;
-  const dataAlvo = prova ? somarDias(prova, -RETA_FINAL_DIAS) : null;
-  const diasDisponiveis = dataAlvo ? Math.max(0, diffDias(hoje, dataAlvo) + 1) : null;
+  const dataAlvo = prova ? somarDias(prova, -retaFinalDe(user.config)) : null;
+  const diasCorridos = dataAlvo ? Math.max(0, diffDias(hoje, dataAlvo) + 1) : null;
+  let diasDisponiveis = diasCorridos;
+  for (let i = 0; i < (diasCorridos ?? 0); i++) if (ehFolga(user.config, somarDias(hoje, i))) diasDisponiveis!--;
+  const folgaHoje = ehFolga(user.config, hoje);
   const restantesInicioDia = restantes + concluidosHoje;
   const necessarioDia = diasDisponiveis ? restantesInicioDia / diasDisponiveis : null;
-  const metaHoje = necessarioDia !== null && restantesInicioDia > 0 ? Math.ceil(necessarioDia) : null;
+  const metaHoje = !folgaHoje && necessarioDia !== null && restantesInicioDia > 0 ? Math.ceil(necessarioDia) : null;
 
   // Com menos de uma semana de histórico, o ritmo ainda não diz nada: sem projeção.
   const projecaoDias = historicoDias >= JANELA_MIN && atualDia > 0 ? Math.ceil(restantes / atualDia) : null;
@@ -81,5 +99,5 @@ export function calcularRitmo(topicos: Topico[], user: UserData, hoje: string): 
   else if (projecaoDias === null) situacao = 'sem-ritmo';
   else situacao = folgaDias! >= 0 ? 'ok' : 'atras';
 
-  return { total, concluidos, restantes, concluidosHoje, dataProva: prova, dataAlvo, diasDisponiveis, necessarioDia, metaHoje, atualDia, janelaDias, historicoDias, projecaoDias, projecaoData, folgaDias, situacao };
+  return { total, concluidos, restantes, concluidosHoje, dataProva: prova, dataAlvo, diasDisponiveis, diasCorridos, folgaHoje, essencial, necessarioDia, metaHoje, atualDia, janelaDias, historicoDias, projecaoDias, projecaoData, folgaDias, situacao };
 }

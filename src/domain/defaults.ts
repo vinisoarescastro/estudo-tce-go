@@ -32,6 +32,8 @@ export function criarDados(seed: Seed, hoje = isoDia(), agora = Date.now()): App
     ciclo: { itens, proximoItemId: itens[0].id, numero: 1 },
     dependencias: seed.dependenciasSugeridas.map((d) => ({ ...d })),
     sessoes: [],
+    questoes: [],
+    provas: [],
     timer: null,
     config: {
       metaDiariaMin: cargo?.metaDiariaMin ?? 390,

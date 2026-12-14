@@ -3,7 +3,8 @@ import { PRIORIDADES } from './types';
 import { estadoDe, isConcluido } from './progress';
 import { cadeiaObrigatoria, pendentes } from './deps';
 import { ativos, prioridadeTopico, proximoItem } from './cycle';
-import { revisoesDevidas } from './revisions';
+import { revisoesDoDia } from './revisions';
+import { ehEssencial } from './essencial';
 import { somarDias } from './util';
 
 export interface Recomendacao {
@@ -23,7 +24,7 @@ export function estaPulado(user: UserData, topicoId: string): boolean {
   return !!p && !!item && p.itemId === item.id && p.volta === user.ciclo.numero;
 }
 
-// Ordem de estudo dentro de uma disciplina: em andamento primeiro, depois prioridade, depois a ordem do edital.
+// Ordem de estudo dentro de uma disciplina: com foco no essencial, Urgentes e Altos antes; depois em andamento, depois prioridade, depois a ordem do edital.
 // Os pulados saem da lista, a não ser que não sobre mais nada (aí aparecem, para a disciplina nunca ficar sem conteúdo).
 export function candidatos(topicos: Topico[], user: UserData, disciplinaId: string): Topico[] {
   const lista = topicos
@@ -31,7 +32,10 @@ export function candidatos(topicos: Topico[], user: UserData, disciplinaId: stri
     .sort((a, b) => {
       const ea = estadoDe(user, a.id).status === 'em_andamento' ? 0 : 1;
       const eb = estadoDe(user, b.id).status === 'em_andamento' ? 0 : 1;
-      return ea - eb || rank(prioridadeTopico(a, user)) - rank(prioridadeTopico(b, user)) || a.numero - b.numero;
+      // Na mesma prioridade, o que só precisa ser visto de novo (triagem) vem antes: rende mais rápido.
+      const visto = (t: Topico) => (estadoDe(user, t.id).triagem === 'ver' ? 0 : 1);
+      const fora = (t: Topico) => (user.config.focoEssencial && !ehEssencial(t, user) ? 1 : 0);
+      return fora(a) - fora(b) || ea - eb || rank(prioridadeTopico(a, user)) - rank(prioridadeTopico(b, user)) || visto(a) - visto(b) || a.numero - b.numero;
     });
   const livres = lista.filter((t) => !estaPulado(user, t.id));
   return livres.length ? livres : lista;
@@ -114,7 +118,7 @@ export function recomendacoes(
   }
 
   // 2. Revisões vencidas.
-  for (const rv of revisoesDevidas(topicos, user, hoje).slice(0, 2)) {
+  for (const rv of revisoesDoDia(topicos, user, hoje).lista.slice(0, 2)) {
     const disc = disciplinas.find((d) => d.id === rv.topico.disciplinaId) as Disciplina;
     push({
       topico: rv.topico,

@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { FRASES, horaNoFuso, primeiroNome, proximaFrase, saudacaoDoDia, type BaralhoFrases } from '../domain/saudacao';
 import { useApp, seed } from '../store/AppStore';
 import { contar, estadoDe, isConcluido } from '../domain/progress';
+import { contarEssencial } from '../domain/essencial';
 import { ativos, prioridadeTopico, proximoItem } from '../domain/cycle';
 import { candidatos, proximoTopico } from '../domain/recommend';
 import { prereqsDe } from '../domain/deps';
 import { somaMin } from '../domain/stats';
-import { calcularRitmo, RETA_FINAL_DIAS, type Ritmo } from '../domain/ritmo';
-import { proximaRevisao, revisoesDevidas } from '../domain/revisions';
+import { calcularRitmo, type Ritmo } from '../domain/ritmo';
+import { proximaRevisao, revisoesDoDia } from '../domain/revisions';
+import { retaFinalDe } from '../domain/planejamento';
 import { diffDias, fmtDia, fmtMin, fmtPct, inicioSemana, isoDia, parseDia, somarDias } from '../domain/util';
-import { Barra, Icone, Info, useAgora, LinkEdital, NucleoTag, Painel, PrioridadeTag, StatusPill, Vazio } from '../ui/primitives';
+import { Barra, Icone, Info, useAgora, LinkEdital, NucleoTag, Painel, PrioridadeTag, Segmentado, StatusPill, Vazio } from '../ui/primitives';
 import { useUi } from '../ui/UiContext';
 import { Avatar } from '../ui/Avatar';
 
@@ -40,7 +42,8 @@ const dias = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 
 // Ritmo para terminar o edital até a data-alvo (alguns dias antes da prova). Ver domain/ritmo.ts.
 // Uma meta do dia, a conta que leva a ela e, a partir do 7º dia, a previsão no ritmo atual.
-function PainelRitmo({ r }: { r: Ritmo }) {
+function PainelRitmo({ r, retaFinal, foco, onFocar }: { r: Ritmo; retaFinal: number; foco: boolean; onFocar: (ligar: boolean) => void }) {
+  const oque = r.essencial ? 'conteúdos essenciais' : 'conteúdos';
   const curta = (d: string) => fmtDia(d, { day: 'numeric', month: 'short' }).replace('.', '');
   let titulo: React.ReactNode;
   let conta: React.ReactNode = null;
@@ -54,16 +57,19 @@ function PainelRitmo({ r }: { r: Ritmo }) {
   } else if (r.situacao === 'prazo-encerrado') {
     titulo = 'Reta final';
     conta = <>Faltam {r.restantes} conteúdos. Priorize as revisões e o que for Urgente.</>;
+  } else if (r.folgaHoje) {
+    titulo = 'Hoje é dia de folga';
+    conta = <>Faltam {r.restantes} {oque}. A meta já está dividida entre os dias de estudo.</>;
   } else {
     const feita = r.concluidosHoje >= r.metaHoje!;
     titulo = feita ? <>Meta de hoje cumprida: {r.concluidosHoje} de {r.metaHoje} conteúdos</> : <>Meta de hoje: <b>{r.metaHoje} {r.metaHoje === 1 ? 'conteúdo' : 'conteúdos'}</b></>;
-    conta = <>{r.restantes + r.concluidosHoje} conteúdos ÷ {dias(r.diasDisponiveis!)} até {curta(r.dataAlvo!)} = {num(r.necessarioDia!)} por dia</>;
+    conta = <>{r.restantes + r.concluidosHoje} {oque} ÷ {dias(r.diasDisponiveis!)} de estudo até {curta(r.dataAlvo!)} = {num(r.necessarioDia!)} por dia</>;
     // Atrasado: até onde chega na data-alvo, que diz mais do que uma data de término distante.
-    const chegaA = Math.min(1, (r.concluidos + r.atualDia * Math.max(0, r.diasDisponiveis! - 1)) / r.total);
+    const chegaA = Math.min(1, (r.concluidos + r.atualDia * Math.max(0, r.diasCorridos! - 1)) / r.total);
     previsao = r.projecaoData
       ? r.folgaDias! >= 0
         ? <span className="ritmo-ok">No seu ritmo ({num(r.atualDia)}/dia), você termina em {curta(r.projecaoData)}, {dias(r.folgaDias!)} antes do previsto.</span>
-        : <span className="ritmo-atras">No seu ritmo ({num(r.atualDia)}/dia), você chega a {fmtPct(chegaA)} do edital até {curta(r.dataAlvo!)}.</span>
+        : <span className="ritmo-atras">No seu ritmo ({num(r.atualDia)}/dia), você chega a {fmtPct(chegaA)} do {r.essencial ? 'essencial' : 'edital'} até {curta(r.dataAlvo!)}.</span>
       : r.historicoDias < 7 ? <>A previsão de término aparece no 7º dia de estudo.</> : <>Sem conteúdos concluídos nas últimas semanas para prever o término.</>;
   }
   const meta = r.metaHoje !== null && (r.situacao === 'ok' || r.situacao === 'atras' || r.situacao === 'sem-ritmo');
@@ -74,19 +80,29 @@ function PainelRitmo({ r }: { r: Ritmo }) {
         <p className="ritmo-titulo">
           {titulo}
           <Info>
-            Quanto falta, dividido pelos dias até {RETA_FINAL_DIAS} dias antes da prova (a reta final fica para revisar). Conteúdos
+            Quanto falta, dividido pelos dias de estudo até {retaFinal} dias antes da prova (a reta final fica para revisar; as folgas não contam). Conteúdos
             concluídos hoje não mudam a conta do dia. A previsão usa a média de conteúdos concluídos por dia nas últimas 4 semanas.
           </Info>
         </p>
         <p className="ritmo-conta">{conta}</p>
         {previsao && <p className="ritmo-previsao">{previsao}</p>}
       </div>
-      {meta && (
-        <div className="ritmo-hoje" aria-label={`Concluídos hoje: ${r.concluidosHoje} de ${r.metaHoje}`}>
-          <span><b>{r.concluidosHoje}</b> de {r.metaHoje} hoje</span>
-          <Barra valor={r.concluidosHoje / r.metaHoje!} rotulo="Conteúdos concluídos hoje" tom={r.concluidosHoje >= r.metaHoje! ? 'ok' : undefined} />
-        </div>
-      )}
+      <div className="ritmo-lado">
+        {r.situacao !== 'concluido' && r.situacao !== 'sem-prova' && (
+          <Segmentado
+            rotulo="Meta calculada sobre"
+            valor={foco ? 'essencial' : 'todo'}
+            onChange={(v) => { if ((v === 'essencial') !== foco) onFocar(v === 'essencial'); }}
+            opcoes={[{ valor: 'essencial', rotulo: 'Essencial' }, { valor: 'todo', rotulo: 'Edital todo' }]}
+          />
+        )}
+        {meta && (
+          <div className="ritmo-hoje" aria-label={`Concluídos hoje: ${r.concluidosHoje} de ${r.metaHoje}`}>
+            <span><b>{r.concluidosHoje}</b> de {r.metaHoje} hoje</span>
+            <Barra valor={r.concluidosHoje / r.metaHoje!} rotulo="Conteúdos concluídos hoje" tom={r.concluidosHoje >= r.metaHoje! ? 'ok' : undefined} />
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -103,6 +119,7 @@ export function Inicio() {
 
   // Indicadores (mesmas regras do restante da plataforma)
   const c = contar(seed.topicos, u);
+  const ess = contarEssencial(seed.topicos, u);
   const hojeMin = somaMin(u.sessoes.filter((s) => s.data === hoje));
   const semanaMin = somaMin(u.sessoes.filter((s) => s.data >= inicioSemana(hoje) && s.data <= hoje));
   const prova = u.config.dataProva;
@@ -110,7 +127,7 @@ export function Inicio() {
   const ritmo = calcularRitmo(seed.topicos, u, hoje);
 
   // Revisões: as vencidas (mais atrasadas primeiro) e quantas vencem nos próximos 7 dias.
-  const devidas = revisoesDevidas(seed.topicos, u, hoje);
+  const { lista: devidas, adiadas } = revisoesDoDia(seed.topicos, u, hoje);
   const daqui7 = somarDias(hoje, 7);
   const futuras = seed.topicos.map((t) => proximaRevisao(estadoDe(u, t.id), u.config)).filter((v): v is string => !!v && v > hoje);
   const proximas7 = futuras.filter((v) => v <= daqui7).length;
@@ -152,10 +169,17 @@ export function Inicio() {
 
       <section className="kpis" aria-label="Indicadores principais">
         <div className="kpi">
-          <div className="kpi-k">Conclusão do edital</div>
-          <div className="kpi-v">{fmtPct(c.pct)}</div>
-          <div className="kpi-s">{c.concluidos} de {c.total} conteúdos</div>
-          <Barra valor={c.pct} rotulo="Conclusão do edital" />
+          <div className="kpi-k">
+            Conclusão do essencial
+            <Info>
+              Essencial são os conteúdos de prioridade Urgente ou Alta, contando as que você ajustou; a prioridade é uma estimativa de estudo, não vem do edital.
+              Essencial: {ess.concluidos} de {ess.total} concluídos. Edital inteiro: {c.concluidos} de {c.total} ({fmtPct(c.pct)}).
+            </Info>
+          </div>
+          <div className="kpi-v">{fmtPct(ess.pct)}</div>
+          <div className="kpi-s"><a href="#/conteudos?p=essencial">{ess.concluidos} de {ess.total} urgentes e altos</a></div>
+          <Barra valor={ess.pct} rotulo="Conclusão dos conteúdos urgentes e altos" />
+          <div className="kpi-completo">Edital completo: <b>{fmtPct(c.pct)}</b></div>
         </div>
         <div className="kpi">
           <div className="kpi-k">Dias para a prova</div>
@@ -193,7 +217,12 @@ export function Inicio() {
         </div>
       </section>
 
-      <PainelRitmo r={ritmo} />
+      <PainelRitmo
+        r={ritmo}
+        retaFinal={retaFinalDe(u.config)}
+        foco={!!u.config.focoEssencial}
+        onFocar={(ligar) => despachar({ t: 'config', valor: { focoEssencial: ligar } }, ligar ? 'Meta e ordem de estudo agora priorizam Urgentes e Altos.' : 'Meta voltou a considerar o edital inteiro.')}
+      />
 
       <div className="inicio-duo">
       <section className="prox" aria-labelledby="pe-t">
@@ -307,9 +336,11 @@ export function Inicio() {
         {devidas.length === 0 ? (
           <div className="rev-vazio">
             <span className="rev-vazio-ic" aria-hidden="true"><Icone nome="check" tam={18} /></span>
-            <b>Em dia</b>
+            <b>{adiadas ? 'Limite de hoje cumprido' : 'Em dia'}</b>
             <span className="nota">
-              {proximaData
+              {adiadas
+                ? <>{adiadas} {adiadas === 1 ? 'fica' : 'ficam'} para os próximos dias.</>
+                : proximaData
                 ? <>Próxima revisão {proximaData === somarDias(hoje, 1) ? 'amanhã' : `em ${fmtDia(proximaData, { day: 'numeric', month: 'long' })}`}{proximas7 > 1 ? ` · ${proximas7} nos próximos 7 dias` : ''}.</>
                 : 'Nenhuma revisão agendada.'}
             </span>
@@ -334,7 +365,7 @@ export function Inicio() {
             </ul>
             <div className="rev-rodape">
               <span className="nota">
-                {[atrasadas > 0 && `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}`, devidas.length - atrasadas > 0 && `${devidas.length - atrasadas} de hoje`].filter(Boolean).join(' · ')}
+                {[atrasadas > 0 && `${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}`, devidas.length - atrasadas > 0 && `${devidas.length - atrasadas} de hoje`, adiadas > 0 && `${adiadas} adiadas pelo limite`].filter(Boolean).join(' · ')}
               </span>
               <button className="btn fantasma pq" onClick={() => navegar('revisoes')}>
                 {devidas.length > REVISOES_NA_TELA ? 'Ver todas' : 'Abrir revisões'} <Icone nome="direita" tam={14} />

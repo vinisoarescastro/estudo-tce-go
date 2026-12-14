@@ -1,6 +1,8 @@
 import type { Config, Topico, TopicoEstado, UserData } from './types';
 import { estadoDe, isConcluido } from './progress';
 import { diffDias, somarDias } from './util';
+import { prioridadeTopico } from './cycle';
+import { PRIORIDADES } from './types';
 
 // Próxima revisão = último estudo + intervalo da vez (1ª, 2ª, 3ª revisão...).
 // Depois do último intervalo configurado, repete o maior.
@@ -23,6 +25,21 @@ export function revisoesDevidas(topicos: Topico[], user: UserData, hoje: string)
     if (v && v <= hoje) out.push({ topico: t, vence: v, atrasoDias: diffDias(v, hoje) });
   }
   return out.sort((a, b) => b.atrasoDias - a.atrasoDias);
+}
+
+// As revisões para fazer hoje. Sem limite configurado, são todas as vencidas. Com limite, as de maior
+// prioridade primeiro (depois as mais atrasadas), descontando as já feitas hoje; o resto fica adiado.
+export function revisoesDoDia(topicos: Topico[], user: UserData, hoje: string): { lista: RevisaoDevida[]; adiadas: number } {
+  const todas = revisoesDevidas(topicos, user, hoje);
+  const limite = user.config.limiteRevisoes;
+  if (!limite) return { lista: todas, adiadas: 0 };
+  const feitas = topicos.filter((t) => {
+    const e = estadoDe(user, t.id);
+    return e.revisoesFeitas > 0 && e.ultimoEstudo === hoje;
+  }).length;
+  const rank = (r: RevisaoDevida) => PRIORIDADES.indexOf(prioridadeTopico(r.topico, user));
+  const lista = [...todas].sort((a, b) => rank(a) - rank(b) || b.atrasoDias - a.atrasoDias).slice(0, Math.max(0, limite - feitas));
+  return { lista, adiadas: todas.length - lista.length };
 }
 
 export function registrarRevisao(e: TopicoEstado, hoje: string): TopicoEstado {

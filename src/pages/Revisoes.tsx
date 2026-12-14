@@ -4,7 +4,7 @@ import { PRIORIDADES } from '../domain/types';
 import { useApp, seed } from '../store/AppStore';
 import { estadoDe } from '../domain/progress';
 import { prioridadeTopico } from '../domain/cycle';
-import { agendaRevisoes, revisoesDevidas, revisoesFeitas } from '../domain/revisions';
+import { agendaRevisoes, revisoesDevidas, revisoesDoDia, revisoesFeitas } from '../domain/revisions';
 import { diffDias, fmtDia, inicioSemana, isoDia, somarDias } from '../domain/util';
 import { Abas, Cabecalho, Icone, Painel, PrioridadeTag, Vazio } from '../ui/primitives';
 import { useUi } from '../ui/UiContext';
@@ -28,7 +28,10 @@ export function Revisoes() {
   const [prio, setPrio] = useState<Prioridade | ''>('');
 
   const passa = (t: Topico) => (!disc || t.disciplinaId === disc) && (!prio || prioridadeTopico(t, u) === prio);
-  const devidas = useMemo(() => revisoesDevidas(seed.topicos, u, hoje), [u, hoje]);
+  const [verTodas, setVerTodas] = useState(false);
+  const todas = useMemo(() => revisoesDevidas(seed.topicos, u, hoje), [u, hoje]);
+  const doDia = useMemo(() => revisoesDoDia(seed.topicos, u, hoje), [u, hoje]);
+  const devidas = verTodas ? todas : doDia.lista;
   const agenda = useMemo(() => agendaRevisoes(seed.topicos, u, hoje, somarDias(hoje, DIAS_AGENDA)), [u, hoje]);
   const feitas = useMemo(() => revisoesFeitas(seed.topicos, u, somarDias(hoje, -(DIAS_FEITAS - 1)), (ts) => isoDia(new Date(ts))), [u, hoje]);
 
@@ -146,8 +149,14 @@ export function Revisoes() {
 
       {aba === 'revisar' && (
         <div className="pilha" id="painel-revisar" role="tabpanel" aria-labelledby="aba-revisar">
+          {doDia.adiadas > 0 && (
+            <p className="nota">
+              Limite de {u.config.limiteRevisoes} revisões por dia: {doDia.adiadas} {doDia.adiadas === 1 ? 'fica' : 'ficam'} para depois.{' '}
+              <button type="button" className="link-botao" onClick={() => setVerTodas((v) => !v)}>{verTodas ? 'Mostrar só as de hoje' : 'Mostrar todas'}</button>
+            </p>
+          )}
           {devidas.length === 0 ? (
-            <Painel><Vazio icone="check" titulo="Em dia">Nenhuma revisão vencida.{agenda.length ? ` A próxima é ${quando(agenda[0].data).toLowerCase()}.` : ''}</Vazio></Painel>
+            <Painel><Vazio icone="check" titulo={doDia.adiadas ? 'Limite de hoje cumprido' : 'Em dia'}>{doDia.adiadas ? '' : 'Nenhuma revisão vencida.'}{agenda.length ? ` A próxima é ${quando(agenda[0].data).toLowerCase()}.` : ''}</Vazio></Painel>
           ) : (
             <>
               {[

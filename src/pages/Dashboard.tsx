@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import type { Disciplina, NucleoId } from '../domain/types';
 import { useApp, seed } from '../store/AppStore';
 import { contar, serieConclusao, topicosDaDisciplina } from '../domain/progress';
-import { prioridadeDisciplina, PESO_PRIORIDADE } from '../domain/cycle';
+import { prioridadeDisciplina, prioridadeTopico, PESO_PRIORIDADE } from '../domain/cycle';
+import { PRIORIDADES } from '../domain/types';
+import { contarEssencial } from '../domain/essencial';
+import { acertosPor, MIN_QUESTOES, pontosFracos } from '../domain/desempenho';
 import { recomendacoes } from '../domain/recommend';
 import { revisoesDevidas } from '../domain/revisions';
 import { cumprimentoMetas, dias, filtrarSessoes, medias, porDisciplina, porNucleo, porTopico, seriePorDia, seriePorMes, seriePorSemana, somaMin, somaPlanejado } from '../domain/stats';
@@ -13,7 +16,7 @@ import { Filtros, FILTRO_INICIAL, paraFiltro, type EstadoFiltro } from '../ui/Fi
 import { ListaRecomendacoes } from '../ui/Recomendacoes';
 import { useUi } from '../ui/UiContext';
 
-type Coluna = 'nome' | 'pct' | 'horas' | 'prioridade' | 'pendentes';
+type Coluna = 'nome' | 'pct' | 'essencial' | 'horas' | 'prioridade' | 'pendentes';
 type Escala = 'dia' | 'semana' | 'mes';
 type Aba = 'visao' | 'horas' | 'disciplinas';
 
@@ -49,6 +52,9 @@ export function Dashboard() {
   const porTop = porTopico(sessoes);
   const semTopico = sessoes.filter((s) => !s.topicoId).reduce((a, s) => a + s.realizadoMin, 0);
   const topById = new Map(seed.topicos.map((t) => [t.id, t]));
+  const questoes = u.questoes.filter((q) => q.data >= f.de && q.data <= f.ate && idsDisc.has(topById.get(q.topicoId)?.disciplinaId ?? ''));
+  const acertoDisc = acertosPor(questoes, (q) => topById.get(q.topicoId)?.disciplinaId);
+  const fracos = pontosFracos(topicos, questoes).slice(0, 8);
 
   const serieHoras =
     escala === 'dia'
@@ -60,12 +66,14 @@ export function Dashboard() {
   const linhas = discFiltradas.map((d) => {
     const ct = contar(topicosDaDisciplina(seed.topicos, d.id), u);
     const pr = prioridadeDisciplina(d, seed.topicos, u);
-    return { d, ct, min: porDisc[d.id] ?? 0, pr };
+    const ess = contarEssencial(topicosDaDisciplina(seed.topicos, d.id), u);
+    return { d, ct, ess, min: porDisc[d.id] ?? 0, pr };
   });
   const val = (l: (typeof linhas)[number]): number | string => {
     switch (ordem.col) {
       case 'nome': return l.d.nomeCurto;
       case 'pct': return l.ct.pct;
+      case 'essencial': return l.ess.pendentes;
       case 'horas': return l.min;
       case 'prioridade': return PESO_PRIORIDADE[l.pr.p];
       case 'pendentes': return l.ct.pendentes;
@@ -132,6 +140,19 @@ export function Dashboard() {
               )}
             </Painel>
           </div>
+          <Painel titulo="Progresso por prioridade" info="Concluídos em cada prioridade, contando as que você ajustou. A prioridade é uma estimativa de estudo, não vem do edital.">
+            <ul className="metas">
+              {PRIORIDADES.map((p) => {
+                const cp = contar(topicos.filter((t) => prioridadeTopico(t, u) === p), u);
+                return (
+                  <li key={p}>
+                    <div className="metas-cab"><span><PrioridadeTag p={p} /></span><b>{fmtPct(cp.pct)}<small> · {cp.concluidos} de {cp.total}</small></b></div>
+                    <Barra valor={cp.pct} rotulo={`Progresso em prioridade ${p}`} />
+                  </li>
+                );
+              })}
+            </ul>
+          </Painel>
           <div className="grade-3-2">
             <Painel titulo="Conclusão do edital" info="Conta a data em que cada conteúdo passou a “Estudado” ou “Em revisão”. Conteúdos reabertos saem da contagem.">
               <Linhas series={[{ nome: 'Conteúdos concluídos', valores: conc.map((p) => p.concluidos), classe: 's1' }]} rotulos={conc.map((p) => fmtDia(p.dia))} max={c.total} />
@@ -251,17 +272,51 @@ export function Dashboard() {
                   <tr>
                     {cab('nome', 'Disciplina')}
                     {cab('pct', 'Concluído')}
+                    {cab('essencial', 'Essencial', 'num')}
                     {cab('pendentes', 'Pendentes', 'num')}
                     {cab('horas', 'Horas', 'num')}
                     {cab('prioridade', 'Prioridade')}
                   </tr>
                 </thead>
                 <tbody>
-                  {linhas.map(({ d, ct, min, pr }) => <LinhaDisc key={d.id} d={d} ct={ct} min={min} pr={pr} />)}
+                  {linhas.map(({ d, ct, ess, min, pr }) => <LinhaDisc key={d.id} d={d} ct={ct} ess={ess} min={min} pr={pr} />)}
                 </tbody>
               </table>
             </div>
           </Painel>
+          <div className="grade-2">
+            <Painel titulo="Acerto em questões por disciplina" info="Soma das questões registradas no período filtrado.">
+              {acertoDisc.size === 0 ? (
+                <Vazio icone="check">Nenhuma questão registrada no período. Registre ao salvar uma sessão ou na ficha do conteúdo.</Vazio>
+              ) : (
+                <ul className="metas">
+                  {discFiltradas.filter((d) => acertoDisc.has(d.id)).map((d) => {
+                    const a = acertoDisc.get(d.id)!;
+                    return (
+                      <li key={d.id}>
+                        <div className="metas-cab"><span>{d.nomeCurto}</span><b>{fmtPct(a.pct)}<small> · {a.certas} de {a.feitas}</small></b></div>
+                        <Barra valor={a.pct} rotulo={`Acerto em ${d.nomeCurto}`} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Painel>
+            <Painel titulo="Onde insistir" info={`Conteúdos com menos de 70% de acerto e pelo menos ${MIN_QUESTOES} questões no período, do pior para o melhor.`}>
+              {fracos.length === 0 ? (
+                <Vazio icone="alvo">Nenhum conteúdo abaixo de 70% com questões suficientes.</Vazio>
+              ) : (
+                <ul className="lista">
+                  {fracos.map((x) => (
+                    <li key={x.topico.id}>
+                      <button className="link link-sutil" style={{ flex: 1, minWidth: 0, textAlign: 'left' }} onClick={() => abrirTopico(x.topico.id)}><span className="num-item">nº {x.topico.numero}</span>{x.topico.titulo}</button>
+                      <span className="chip chip-aviso">{fmtPct(x.acerto.pct)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Painel>
+          </div>
           <Painel titulo="Últimas sessões" acoes={<button className="btn fantasma pq" onClick={() => navegar('historico')}>Histórico completo <Icone nome="direita" tam={14} /></button>}>
             {ultimas.length === 0 ? (
               <Vazio icone="sessoes">Nenhuma sessão registrada ainda.</Vazio>
@@ -289,7 +344,7 @@ export function Dashboard() {
   );
 }
 
-function LinhaDisc({ d, ct, min, pr }: { d: Disciplina; ct: ReturnType<typeof contar>; min: number; pr: ReturnType<typeof prioridadeDisciplina> }) {
+function LinhaDisc({ d, ct, ess, min, pr }: { d: Disciplina; ct: ReturnType<typeof contar>; ess: ReturnType<typeof contar>; min: number; pr: ReturnType<typeof prioridadeDisciplina> }) {
   const { navegar } = useUi();
   return (
     <tr>
@@ -304,6 +359,7 @@ function LinhaDisc({ d, ct, min, pr }: { d: Disciplina; ct: ReturnType<typeof co
           <span>{ct.concluidos}/{ct.total}</span>
         </div>
       </td>
+      <td className="num" title="Urgentes e Altos concluídos">{ess.total ? `${ess.concluidos} de ${ess.total}` : '—'}</td>
       <td className="num">{ct.pendentes}</td>
       <td className="num">{fmtMin(min)}</td>
       <td><PrioridadeTag p={pr.p} propria={pr.propria} /></td>

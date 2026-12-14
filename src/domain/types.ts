@@ -109,10 +109,34 @@ export interface TopicoEstado {
   concluidoEm?: string; // AAAA-MM-DD em que passou a contar como concluído
   ultimoEstudo?: string; // AAAA-MM-DD da última vez que foi estudado ou revisado
   revisoesFeitas: number;
+  // Triagem inicial. 'sei' = a pessoa já sabia: conta como concluído, mas não entra no ritmo nem gera revisão.
+  triagem?: Triagem;
   // Pulado "por agora": fica de fora enquanto o ciclo estiver nesta mesma sessão (item) e volta.
   // Quando a disciplina cai de novo (outro item ou outra volta), o conteúdo volta sozinho.
   pulado?: { itemId: string; volta: number };
 }
+
+export interface RegistroQuestoes {
+  id: string;
+  data: string; // AAAA-MM-DD
+  topicoId: string;
+  feitas: number;
+  certas: number;
+}
+
+export type TipoProva = 'simulado' | 'redacao' | 'estudo_caso';
+
+// Simulado (nota = acertos, maximo = questões) ou treino de prova discursiva (nota na escala do edital).
+export interface Prova {
+  id: string;
+  data: string;
+  tipo: TipoProva;
+  nota: number;
+  maximo: number;
+  notas: string;
+}
+
+export type Triagem = 'sei' | 'ver' | 'nunca';
 
 export interface CicloItem {
   id: string;
@@ -159,6 +183,12 @@ export interface Config {
   revisaoDias: number[]; // intervalos entre revisões
   dataProva: string; // AAAA-MM-DD; vazio = ainda não definida
   fusoHorario?: string; // fuso IANA usado para "hoje" e "esta semana" (padrão America/Sao_Paulo)
+  // Opções abaixo: ausentes quando estão no padrão, para os dados antigos continuarem valendo.
+  retaFinalDias?: number; // dias antes da prova reservados para revisão (padrão: RETA_FINAL_DIAS)
+  focoEssencial?: boolean; // meta do dia e ordem de estudo priorizam os conteúdos Urgentes e Altos
+  limiteRevisoes?: number; // máximo de revisões por dia (sem ele, todas as vencidas)
+  folgasSemana?: number[]; // dias da semana sem estudo (0 = domingo)
+  folgas?: string[]; // datas sem estudo (AAAA-MM-DD)
 }
 
 export type TipoEvento =
@@ -172,7 +202,10 @@ export type TipoEvento =
   | 'dependencia'
   | 'revisao'
   | 'config'
-  | 'importacao';
+  | 'importacao'
+  | 'questoes'
+  | 'prova'
+  | 'triagem';
 
 export interface Evento {
   id: string;
@@ -192,6 +225,8 @@ export interface UserData {
   timer: Timer | null;
   config: Config;
   historico: Evento[];
+  questoes: RegistroQuestoes[];
+  provas: Prova[];
 }
 
 export interface AppData {

@@ -366,6 +366,49 @@ export const MIGRACOES: { versao: number; nome: string; sql: string }[] = [
       CREATE INDEX ix_equivalencias_b ON equivalencias(topico_b);
     `,
   },
+  {
+    versao: 8,
+    nome: 'planejamento: reta final, foco no essencial, limite de revisões e folgas',
+    // Só acrescenta colunas com o comportamento de antes como padrão (NULL = padrão).
+    sql: `
+      ALTER TABLE configuracoes ADD COLUMN reta_final_dias INTEGER;
+      ALTER TABLE configuracoes ADD COLUMN foco_essencial INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE configuracoes ADD COLUMN limite_revisoes INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE configuracoes ADD COLUMN folgas_semana TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE configuracoes ADD COLUMN folgas TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
+  {
+    versao: 9,
+    nome: 'triagem, questões e provas',
+    // Só acrescenta: uma coluna opcional e duas tabelas novas.
+    sql: `
+      ALTER TABLE estados_topico ADD COLUMN triagem TEXT CHECK (triagem IN ('sei', 'ver', 'nunca'));
+      CREATE TABLE questoes (
+        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+        cargo_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        topico_id TEXT NOT NULL REFERENCES topicos(id),
+        feitas INTEGER NOT NULL CHECK (feitas > 0),
+        certas INTEGER NOT NULL CHECK (certas >= 0 AND certas <= feitas),
+        PRIMARY KEY (usuario_id, cargo_id, id)
+      );
+      CREATE TABLE provas (
+        usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+        cargo_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        tipo TEXT NOT NULL CHECK (tipo IN ('simulado', 'redacao', 'estudo_caso')),
+        nota REAL NOT NULL,
+        maximo REAL NOT NULL,
+        notas TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (usuario_id, cargo_id, id)
+      );
+    `,
+  },
 ];
 
 export function abrirBanco(caminho: string): BD {

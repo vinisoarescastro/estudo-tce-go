@@ -1,11 +1,14 @@
-import type { AppData, CicloItem, Config, Dependencia, Evento, Prioridade, Seed, Sessao, Status, TipoDependencia, UserData } from './types';
+import type { AppData, CicloItem, Config, Dependencia, Evento, Prioridade, Prova, Seed, Sessao, Status, TipoDependencia, TipoProva, Triagem, UserData } from './types';
 import { STATUS_LABEL } from './types';
-import { aplicarStatus, estadoDe } from './progress';
+import { aplicarStatus, estadoDe, isConcluido } from './progress';
+import { DISCURSIVAS } from './concursos';
+import { erroProva, erroQuestoes } from './desempenho';
 import * as cyc from './cycle';
 import * as tm from './timer';
 import { criaCiclo } from './deps';
 import { registrarRevisao } from './revisions';
 import { FUSO_PADRAO, fusoValido, isoDia, uid } from './util';
+import { errosPlanejamento, normalizarConfig } from './planejamento';
 import { criarDados } from './defaults';
 
 // Todas as mudanças passam por aqui (reducer puro). A interface só despacha ações.
@@ -38,6 +41,11 @@ export type Acao =
   | { t: 'depTipo'; id: string; tipo: TipoDependencia }
   | { t: 'depRestaurar' }
   | { t: 'config'; valor: Partial<Config> }
+  | { t: 'triagem'; topicoIds: string[]; valor: Triagem | null }
+  | { t: 'questoesRegistrar'; topicoId: string; data: string; feitas: number; certas: number }
+  | { t: 'questoesExcluir'; id: string }
+  | { t: 'provaSalvar'; data: string; tipo: TipoProva; nota: number; maximo: number; notas: string }
+  | { t: 'provaExcluir'; id: string }
   | { t: 'importar'; dados: AppData }
   | { t: 'reiniciar' };
 
@@ -76,11 +84,15 @@ export function reduzir(dados: AppData, a: Acao, ctx: Contexto): AppData {
     if (typeof id !== 'string' || !ctx.seed.topicos.some((t) => t.id === id)) throw new ErroAcao('Conteúdo desconhecido.');
   };
   switch (a.t) {
-    case 'status': case 'dominado': case 'prioridade': case 'notas': case 'revisao': case 'topicoPular':
+    case 'status': case 'dominado': case 'prioridade': case 'notas': case 'revisao': case 'topicoPular': case 'questoesRegistrar':
       exigirTopico(a.topicoId);
       break;
     case 'prioridadeDisciplina':
       if (!ctx.seed.disciplinas.some((d) => d.id === a.disciplinaId)) throw new ErroAcao('Disciplina desconhecida.');
+      break;
+    case 'triagem':
+      if (!Array.isArray(a.topicoIds) || a.topicoIds.length > 500) throw new ErroAcao('Lista de conteúdos inválida.');
+      a.topicoIds.forEach(exigirTopico);
       break;
     case 'depAdicionar':
       exigirTopico(a.de);
@@ -237,11 +249,63 @@ export function reduzir(dados: AppData, a: Acao, ctx: Contexto): AppData {
       if (!c.revisaoDias.length || c.revisaoDias.some((d) => !(d >= 1 && d <= 365))) throw new ErroAcao('Os intervalos de revisão devem ser dias entre 1 e 365.');
       if (c.dataProva && (!/^\d{4}-\d{2}-\d{2}$/.test(c.dataProva) || Number.isNaN(Date.parse(c.dataProva)))) throw new ErroAcao('Data da prova inválida.');
       if (c.fusoHorario !== undefined && !fusoValido(c.fusoHorario)) throw new ErroAcao('Fuso horário desconhecido.');
-      return setU(log({ ...u, config: c }, { tipo: 'config', descricao: 'Configurações atualizadas' }, ctx));
+      const erro = errosPlanejamento(c)[0];
+      if (erro) throw new ErroAcao(erro);
+      return setU(log({ ...u, config: normalizarConfig(c) }, { tipo: 'config', descricao: 'Configurações atualizadas' }, ctx));
+    }
+    case 'triagem': {
+      if (a.valor !== null && !['sei', 'ver', 'nunca'].includes(a.valor)) throw new ErroAcao('Opção de triagem inválida.');
+      const topicos = { ...u.topicos };
+      let n = 0;
+      for (const id of a.topicoIds) {
+        let e = estadoDe(u, id);
+        // O que foi concluído estudando não passa pela triagem.
+        if (e.triagem === (a.valor ?? undefined) || (isConcluido(e.status) && e.triagem !== 'sei')) continue;
+        if (a.valor === 'sei') {
+          e = { ...aplicarStatus(e, 'estudado', hoje), triagem: 'sei' };
+          delete e.ultimoEstudo; // sem data de estudo, não entra na fila de revisões
+        } else {
+          if (e.triagem === 'sei') e = aplicarStatus(e, 'nao_iniciado', hoje);
+          e = { ...e };
+          if (a.valor) e.triagem = a.valor;
+          else delete e.triagem;
+        }
+        topicos[id] = e;
+        n++;
+      }
+      if (!n) return dados;
+      const rotulo = { sei: 'já sei', ver: 'preciso ver', nunca: 'nunca vi' };
+      const alvo = a.topicoIds.length === 1 ? nomeT(a.topicoIds[0]) : `${n} conteúdos`;
+      return setU(log({ ...u, topicos }, { tipo: 'triagem', topicoId: a.topicoIds.length === 1 ? a.topicoIds[0] : undefined, descricao: `Triagem de ${alvo}: ${a.valor ? rotulo[a.valor] : 'sem marcação'}` }, ctx));
+    }
+    case 'questoesRegistrar': {
+      const q = { data: a.data, topicoId: a.topicoId, feitas: a.feitas, certas: a.certas };
+      const erro = erroQuestoes(q);
+      if (erro) throw new ErroAcao(erro);
+      const nu = { ...u, questoes: [...u.questoes, { id: novoId(ctx, 'q'), ...q }] };
+      return setU(log(nu, { tipo: 'questoes', topicoId: a.topicoId, descricao: `${nomeT(a.topicoId)}: ${a.certas} de ${a.feitas} questões certas` }, ctx));
+    }
+    case 'questoesExcluir': {
+      const q = u.questoes.find((x) => x.id === a.id);
+      if (!q) return dados;
+      return setU(log({ ...u, questoes: u.questoes.filter((x) => x.id !== a.id) }, { tipo: 'questoes', topicoId: q.topicoId, descricao: `${nomeT(q.topicoId)}: registro de ${q.feitas} questões excluído` }, ctx));
+    }
+    case 'provaSalvar': {
+      const p: Omit<Prova, 'id'> = { data: a.data, tipo: a.tipo, nota: a.nota, maximo: a.maximo, notas: String(a.notas ?? '').slice(0, 2000) };
+      const disc = DISCURSIVAS[ctx.seed.cargo?.id ?? ''];
+      if (p.tipo !== 'simulado' && p.tipo !== disc?.tipo) throw new ErroAcao('Este edital não tem essa prova.');
+      const erro = erroProva(p);
+      if (erro) throw new ErroAcao(erro);
+      const nome = p.tipo === 'simulado' ? 'Simulado' : disc!.nome;
+      return setU(log({ ...u, provas: [...u.provas, { id: novoId(ctx, 'pv'), ...p }] }, { tipo: 'prova', descricao: `${nome}: ${p.nota} de ${p.maximo}` }, ctx));
+    }
+    case 'provaExcluir': {
+      if (!u.provas.some((x) => x.id === a.id)) return dados;
+      return setU(log({ ...u, provas: u.provas.filter((x) => x.id !== a.id) }, { tipo: 'prova', descricao: 'Registro de prova excluído' }, ctx));
     }
     case 'importar': {
       // Backups de versões anteriores não têm fuso horário: assume o padrão.
-      const ud = { ...a.dados.user, config: { fusoHorario: FUSO_PADRAO, ...a.dados.user.config } };
+      const ud = { ...a.dados.user, questoes: a.dados.user.questoes ?? [], provas: a.dados.user.provas ?? [], config: { fusoHorario: FUSO_PADRAO, ...a.dados.user.config } };
       return { ...a.dados, user: log(ud, { tipo: 'importacao', descricao: 'Dados restaurados de um arquivo de backup' }, ctx) };
     }
     case 'reiniciar': {

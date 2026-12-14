@@ -7,6 +7,7 @@ import { estadoDe, isConcluido } from '../domain/progress';
 import { proximaRevisao } from '../domain/revisions';
 import { fmtMin, isoDia } from '../domain/util';
 import { Modal, useAgora } from './primitives';
+import { CamposQuestoes, lerQuestoes, SEM_QUESTOES } from './Questoes';
 
 // Janela para salvar a sessão do cronômetro. Usada no cronômetro flutuante e na tela de foco.
 // "Voltar a estudar" retoma o cronômetro, que quem abriu a janela pausou.
@@ -20,6 +21,8 @@ export function FinalizarSessao({ aberto, onFechar }: { aberto: boolean; onFecha
   const estado = t?.topicoId ? estadoDe(dados.user, t.topicoId) : null;
   const vence = estado ? proximaRevisao(estado, dados.user.config) : null;
   const [revisao, setRevisao] = useState<boolean | null>(null);
+  const [questoes, setQuestoes] = useState(SEM_QUESTOES);
+  const [erroQ, setErroQ] = useState('');
   if (!t) return null;
   const podeRevisar = !!estado && isConcluido((status || estado.status) as Status);
   const marcarRevisao = podeRevisar && (revisao ?? (!!vence && vence <= isoDia()));
@@ -29,9 +32,14 @@ export function FinalizarSessao({ aberto, onFechar }: { aberto: boolean; onFecha
 
   const finalizar = () => {
     const topicoId = t.topicoId;
+    const q = topicoId ? lerQuestoes(questoes, isoDia()) : null;
+    if (typeof q === 'string') return setErroQ(q);
     const msg = `Sessão salva: ${fmtMin(Math.round(ms / 60000))} estudados${marcarRevisao ? ' e revisão registrada' : ''}.`;
     if (despachar({ t: 'timerFinalizar', notas, novoStatus: status || null }, msg)) {
       if (marcarRevisao && topicoId) despachar({ t: 'revisao', topicoId });
+      if (q && topicoId) despachar({ t: 'questoesRegistrar', topicoId, data: isoDia(), ...q });
+      setQuestoes(SEM_QUESTOES);
+      setErroQ('');
       onFechar();
       setNotas('');
       setStatus('');
@@ -67,6 +75,7 @@ export function FinalizarSessao({ aberto, onFechar }: { aberto: boolean; onFecha
             </span>
           </label>
         )}
+        {top && <CamposQuestoes valor={questoes} onChange={setQuestoes} prefixo="cr" erro={erroQ} />}
         <div className="campo">
           <label htmlFor="cr-notas">Observações <span className="nota">(opcional)</span></label>
           <textarea id="cr-notas" rows={3} value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="O que estudou, dúvidas, questões erradas…" />
