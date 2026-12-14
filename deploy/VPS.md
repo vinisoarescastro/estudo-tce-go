@@ -17,7 +17,7 @@ Não contém senhas.
 | Limites | 512 MB de memória e 1 CPU |
 | Editais | TCE-GO 2026 (B02 e A01) e IFG 2026 (IFG308); uma conta pode estudar mais de um |
 | Backups extras | `/root/backups-estudo-tce-go/` (fora do volume Docker) |
-| Última atualização | 20/11/2026, commit `bce91dd` (banco na migração 7) |
+| Última atualização | 14/12/2026, commit `fde41a7` (banco na migração 9) |
 
 ## Como o tráfego chega
 
@@ -95,6 +95,8 @@ docker exec estudo-tce-go-app node build/cli.mjs usuario:foto --email E --arquiv
   que trouxe o IFG e os vários editais por conta (migrações 5 a 7), uma cópia completa foi guardada fora do volume, em
   `/root/backups-estudo-tce-go/antes-fases-ifg-20261120-195309/`. Voltar a uma versão anterior a essa exige
   restaurar essa cópia, porque as versões antigas não conhecem a nova estrutura do banco.
+- Antes da atualização da reta final (migrações 8 e 9), a cópia foi para
+  `/root/backups-estudo-tce-go/antes-reta-final-20261214-161353/`.
 - Elas ficam **na mesma VPS**. Copie para outro lugar de tempos em tempos:
   ```bash
   docker cp estudo-tce-go-app:/app/data/backups ./backups-estudo
